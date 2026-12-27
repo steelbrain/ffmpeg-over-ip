@@ -8,6 +8,10 @@ the `v1`–`v4` history.
 
 ## Unreleased
 
+### Fixed
+
+- Windows clients now rewrite absolute drive-letter path arguments (`C:\...`) to `file:C:/...` before sending commands. On non-Windows servers the drive letter was otherwise parsed as an unknown protocol ("Protocol not found"), breaking outputs such as Jellyfin's subtitle extraction and HLS segment/playlist paths; forward slashes also keep HLS playlist entries relative.
+
 ## 7.0.0 - 2026-11-15
 
 v7 changes the wire protocol to version 0x07, so the client and server must be

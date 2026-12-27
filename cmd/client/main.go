@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -35,6 +36,9 @@ func main() {
 
 	// All args go to ffmpeg — no --config flag
 	args := os.Args[1:]
+	if runtime.GOOS == "windows" {
+		args = addFileProtocolToDrivePaths(args)
+	}
 
 	// Check for debug flag anywhere in args
 	for _, arg := range args {
