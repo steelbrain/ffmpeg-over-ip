@@ -160,5 +160,25 @@ if ! grep -qx 'seg0.ts' "$TMPDIR_TEST/drive/C:/win/out.m3u8"; then
 fi
 echo "PASS: segments written, playlist entries relative"
 
+# --- Test 6: two-pass log at a drive-letter path ---
+echo ""
+echo "--- Test 6: two-pass log at a Windows drive-letter path ---"
+for PASS in 1 2; do
+    EXIT_CODE=0
+    (cd "$TMPDIR_TEST/drive" && FFMPEG_OVER_IP_CLIENT_CONFIG="$TMPDIR_TEST/client.jsonc" \
+        "$BIN_DIR/ffmpeg-over-ip-client" -loglevel error \
+        -f lavfi -i "color=c=green:s=64x64:d=1:r=5" \
+        -c:v rawvideo -pass "$PASS" -passlogfile 'C:/win/pass' -f null -) || EXIT_CODE=$?
+    if [ "$EXIT_CODE" -ne 0 ]; then
+        echo "FAIL: pass $PASS exited with code $EXIT_CODE"
+        exit 1
+    fi
+    if [ ! -e "$TMPDIR_TEST/drive/C:/win/pass-0.log" ]; then
+        echo "FAIL: pass log not written on the client"
+        exit 1
+    fi
+done
+echo "PASS: pass log written and read back"
+
 echo ""
 echo "test-client-server: ALL PASSED"

@@ -44,7 +44,7 @@ index 25f66dd..5b65e00 100644
  
      avcodec_parameters_free(&ms->par_in);
 diff --git a/fftools/ffmpeg_mux_init.c b/fftools/ffmpeg_mux_init.c
-index 35d3f10..11ac3c5 100644
+index 35d3f10..958b85e 100644
 --- a/fftools/ffmpeg_mux_init.c
 +++ b/fftools/ffmpeg_mux_init.c
 @@ -715,7 +715,6 @@ static int new_stream_video(Muxer *mux, const OptionsContext *o,
@@ -55,7 +55,27 @@ index 35d3f10..11ac3c5 100644
  
              /* compute this stream's global index */
              for (int idx = 0; idx <= ost->file->index; idx++)
-@@ -747,14 +746,16 @@ static int new_stream_video(Muxer *mux, const OptionsContext *o,
+@@ -736,8 +735,18 @@ static int new_stream_video(Muxer *mux, const OptionsContext *o,
+                     av_opt_set(video_enc, "x265-stats", logfilename,
+                                AV_OPT_SEARCH_CHILDREN);
+             } else {
++                /* The log is opened as a URL, in which the drive letter of a
++                 * Windows client's path would be an unknown protocol. */
++                char logurl[sizeof(logfilename) + 5];
++                int drive = av_tolower(logfilename[0]);
++                int is_drive_path = drive >= 'a' && drive <= 'z' &&
++                                    logfilename[1] == ':' &&
++                                    (logfilename[2] == '/' || logfilename[2] == '\\');
++                snprintf(logurl, sizeof(logurl), "%s%s",
++                         is_drive_path ? "file:" : "", logfilename);
++
+                 if (video_enc->flags & AV_CODEC_FLAG_PASS2) {
+-                    char  *logbuffer = read_file_to_string(logfilename);
++                    char  *logbuffer = read_file_to_string(logurl);
+ 
+                     if (!logbuffer) {
+                         av_log(ost, AV_LOG_FATAL, "Error reading log file '%s' for pass-2 encoding\n",
+@@ -747,14 +756,16 @@ static int new_stream_video(Muxer *mux, const OptionsContext *o,
                      video_enc->stats_in = logbuffer;
                  }
                  if (video_enc->flags & AV_CODEC_FLAG_PASS1) {
@@ -63,7 +83,7 @@ index 35d3f10..11ac3c5 100644
 -                    if (!f) {
 +                    /* Through avio, like the pass-2 read above, so both
 +                     * passes use the same file when fio tunnels file I/O. */
-+                    ret = avio_open2(&ost->logfile, logfilename, AVIO_FLAG_WRITE,
++                    ret = avio_open2(&ost->logfile, logurl, AVIO_FLAG_WRITE,
 +                                     &int_cb, NULL);
 +                    if (ret < 0) {
                          av_log(ost, AV_LOG_FATAL,

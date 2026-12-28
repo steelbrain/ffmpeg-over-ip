@@ -20,8 +20,9 @@ func isWindowsDrivePath(arg string) bool {
 // "file:C:/x" would name a file in a directory called "file:C:", while
 // `C:\x` is a valid file name in the server's working directory.
 //
-// -passlogfile is only opened that way by libx264, libx265 and libvvenc;
-// other encoders go through the tunnel and need an explicit "file:".
+// -passlogfile is only opened that way by libx264, libx265 and libvvenc. For
+// other encoders ffmpeg opens it through the tunnel, and adds the "file:"
+// itself (patches/005-passlog.patch).
 func opensValueOnServer(arg string) bool {
 	name, _, _ := strings.Cut(arg, ":") // drop a stream specifier
 	switch name {

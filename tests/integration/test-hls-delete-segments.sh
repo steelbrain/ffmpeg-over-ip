@@ -47,5 +47,24 @@ echo "PASS: $REMAINING segments remaining (old segments were deleted via fio_unl
 PLAYLIST_SEGS=$(grep '\.ts' "$TMPDIR_TEST/playlist.m3u8" | wc -l | tr -d ' ')
 echo "PASS: playlist references $PLAYLIST_SEGS segments"
 
+# The same with file: URLs, which is what the server makes of a Windows
+# client's drive-letter paths.
+mkdir "$TMPDIR_TEST/url"
+"$HARNESS" "$FFMPEG" \
+    -f lavfi -i "color=c=cyan:s=64x64:d=6:r=5" \
+    -c:v rawvideo -f hls \
+    -hls_time 1 \
+    -hls_list_size 2 \
+    -hls_flags delete_segments \
+    -hls_segment_filename "file:$TMPDIR_TEST/url/seg_%03d.ts" \
+    "file:$TMPDIR_TEST/url/playlist.m3u8" -y 2>&1 | tail -2
+
+URL_REMAINING=$(ls "$TMPDIR_TEST"/url/seg_*.ts 2>/dev/null | wc -l | tr -d ' ')
+if [ "$URL_REMAINING" -ne "$REMAINING" ]; then
+    echo "FAIL: $URL_REMAINING segments remaining with file: URLs, $REMAINING without"
+    exit 1
+fi
+echo "PASS: old segments were deleted with file: URLs too"
+
 echo ""
 echo "test-hls-delete-segments: ALL PASSED"

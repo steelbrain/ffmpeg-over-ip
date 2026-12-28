@@ -17,6 +17,12 @@ the `v1`–`v4` history.
   such arguments to ffmpeg as `file:C:/Videos/out.mp4`. The forward slashes keep
   HLS playlist entries relative. The values of `-passlogfile`, `-vstats_file`
   and `-x265-stats` are left as they are.
+- **Two-pass logs work at drive-letter paths.** `-passlogfile C:\...` failed with
+  "Protocol not found" on Linux and macOS servers for encoders whose log ffmpeg
+  writes itself, such as libvpx-vp9.
+- **HLS `delete_segments` deletes old segments when the output is a `file:` URL.**
+  It passed the URL to the client as a file name, so every delete failed with
+  "failed to delete old segment" and the segments piled up.
 
 ## 7.0.0 - 2026-11-15
 

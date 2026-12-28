@@ -1,5 +1,5 @@
 diff --git a/libavformat/hlsenc.c b/libavformat/hlsenc.c
-index 68893ce..56f2c5d 100644
+index 68893ce..e80618a 100644
 --- a/libavformat/hlsenc.c
 +++ b/libavformat/hlsenc.c
 @@ -55,6 +55,7 @@
@@ -10,12 +10,20 @@ index 68893ce..56f2c5d 100644
  
  typedef enum {
      HLS_START_SEQUENCE_AS_START_NUMBER = 0,
-@@ -521,7 +522,7 @@ static int hls_delete_file(HLSContext *hls, AVFormatContext *avf,
+@@ -521,9 +522,13 @@ static int hls_delete_file(HLSContext *hls, AVFormatContext *avf,
  
          //Nothing to write
          hlsenc_io_close(avf, &hls->http_delete, path);
 -    } else if (unlink(path) < 0) {
-+    } else if (fio_unlink(path) < 0) {
-         av_log(hls, AV_LOG_ERROR, "failed to delete old segment %s: %s\n",
-                path, strerror(errno));
+-        av_log(hls, AV_LOG_ERROR, "failed to delete old segment %s: %s\n",
+-               path, strerror(errno));
++    } else {
++        /* unlink takes a file name, not a URL */
++        const char *filename = path;
++        av_strstart(path, "file:", &filename);
++        if (fio_unlink(filename) < 0)
++            av_log(hls, AV_LOG_ERROR, "failed to delete old segment %s: %s\n",
++                   path, strerror(errno));
      }
+     return 0;
+ }
