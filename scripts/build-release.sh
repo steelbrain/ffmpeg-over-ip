@@ -353,16 +353,13 @@ patch("build.sh", [
     ("dpkg-parsechangelog --show-field Version -l ffbuild/ffmpeg/debian/changelog",  # Debian-only
      "awk -F'[()]' '/^jellyfin-ffmpeg/{print $2; exit}' ffbuild/ffmpeg/debian/changelog"),
 ])
-# invisible-mirror.net, crosstool-ng's first choice for ncurses, answers GitHub's
-# runners with a web page, which then fails the checksum. Use the GNU mirrors.
-for target in ("linux64", "linuxarm64"):
-    patch(f"images/base-{target}/ct-ng-config", [
-        ('CT_NCURSES_MIRRORS="https://invisible-mirror.net/archives/ncurses $(CT_Mirrors GNU ncurses)"',
-         'CT_NCURSES_MIRRORS="$(CT_Mirrors GNU ncurses)"'),
-    ])
 if host == "Darwin":
     patch("build.sh", [('stat -c "%u"', 'stat -f "%u"')])  # BSD stat uses -f, not GNU -c
 PYEOF
+
+# jellyfin's own Windows build (msys2) has this fix for libvpl with current
+# mingw-w64 headers, but its Docker build doesn't.
+cp "$VENDOR_DIR"/msys2/PKGBUILD/50-mingw-w64-libvpl/0004-*.patch patches/libvpl/
 
 if ! pull_cache "$LOCAL_REPO/$TARGET-gpl:latest"; then
     echo "Base image..."
