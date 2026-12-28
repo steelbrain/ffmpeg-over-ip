@@ -8,6 +8,14 @@ the `v1`–`v4` history.
 
 ## Unreleased
 
+## 7.0.1 - 2026-12-27
+
+Bug fixes for the server. To get them, upgrade the server machine:
+`ffmpeg-over-ip-server` and the `ffmpeg` and `ffprobe` next to it. The protocol
+is unchanged, so 7.0.0 clients work with a 7.0.1 server, and the client itself
+has no changes. The bundled ffmpeg is still jellyfin-ffmpeg 8.1.3-2 with the
+same codecs, formats, filters and hardware acceleration.
+
 ### Fixed
 
 - **Windows clients can use drive-letter paths with a Linux or macOS server**
