@@ -8,6 +8,30 @@ the `v1`–`v4` history.
 
 ## Unreleased
 
+## 7.0.2 - 2026-12-28
+
+Updates the bundled ffmpeg from jellyfin-ffmpeg 8.1.3-2 to 8.1.4-1 (#31). To get
+it, upgrade the server machine: `ffmpeg-over-ip-server` and the `ffmpeg` and
+`ffprobe` next to it. The protocol is unchanged, so 7.0.0 and 7.0.1 clients work
+with a 7.0.2 server, and the client itself has no changes.
+
+### Changed
+
+- **Bundled ffmpeg updated to
+  [jellyfin-ffmpeg 8.1.4-1](https://github.com/jellyfin/jellyfin-ffmpeg/releases/tag/v8.1.4-1)**
+  (FFmpeg 8.1.4) on every platform, with newer versions of the libraries it
+  includes.
+
+### Fixed
+
+These fixes come from jellyfin-ffmpeg:
+
+- `-skip_frame nokey` works with HEVC open-GOP files. Jellyfin uses it to extract
+  trickplay images.
+- The `ass` and `subtitles` filters no longer stall in some cases with
+  `sub2video`, which Jellyfin uses to burn in subtitles.
+- HLS segment durations are right when the streams have different time bases.
+
 ## 7.0.1 - 2026-12-27
 
 Bug fixes for the server. To get them, upgrade the server machine:

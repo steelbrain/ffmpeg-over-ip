@@ -643,7 +643,7 @@ Put the same value in \`authSecret\`, or in \`FFMPEG_OVER_IP_SERVER_AUTH_SECRET\
 
 1. Stop the server, replace \`ffmpeg-over-ip-server\`, \`ffmpeg\` and \`ffprobe\` with the v7 files, set a new secret if you are changing it, and start the server.
 2. On every client machine, replace \`ffmpeg-over-ip-client\` and every copy of it (on Windows, including \`ffprobe.exe\`), and set the new secret if you changed it.
-3. Run \`ffmpeg-over-ip-client -version\` on every client machine. It should print \`ffmpeg version 8.1.3-Jellyfin\` and the build info, not one of the errors above.
+3. Run \`ffmpeg-over-ip-client -version\` on every client machine. It should print \`ffmpeg version 8.1.4-Jellyfin\` and the build info, not one of the errors above.
 4. If you set \`FFOIP_RANGE_CACHE_BYTES\`, check that the value suits a limit for the whole ffmpeg process.
 
 ## v5 to v6
