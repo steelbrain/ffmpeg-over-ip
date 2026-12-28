@@ -10,7 +10,13 @@ the `v1`–`v4` history.
 
 ### Fixed
 
-- Windows clients now rewrite absolute drive-letter path arguments (`C:\...`) to `file:C:/...` before sending commands. On non-Windows servers the drive letter was otherwise parsed as an unknown protocol ("Protocol not found"), breaking outputs such as Jellyfin's subtitle extraction and HLS segment/playlist paths; forward slashes also keep HLS playlist entries relative.
+- **Windows clients can use drive-letter paths with a Linux or macOS server**
+  (#30). ffmpeg on those servers read the `C:` of an argument like
+  `C:\Videos\out.mp4` as a protocol and failed with "Protocol not found", which
+  broke Jellyfin's subtitle extraction and HLS output. The server now passes
+  such arguments to ffmpeg as `file:C:/Videos/out.mp4`. The forward slashes keep
+  HLS playlist entries relative. The values of `-passlogfile`, `-vstats_file`
+  and `-x265-stats` are left as they are.
 
 ## 7.0.0 - 2026-11-15
 

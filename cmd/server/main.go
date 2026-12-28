@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -159,6 +160,9 @@ func handleConnection(ctx context.Context, conn net.Conn, cfg *config.ServerConf
 
 	// Apply rewrites
 	args := rewrite.Apply(cmd.Args, cfg.Rewrites)
+	if runtime.GOOS != "windows" {
+		args = addFileProtocolToDrivePaths(args)
+	}
 
 	if cfg.Debug {
 		log.Printf("[debug] original args: %v", cmd.Args)

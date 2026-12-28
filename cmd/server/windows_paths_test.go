@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -41,10 +42,19 @@ func TestAddFileProtocolToDrivePaths(t *testing.T) {
 			in:   []string{`file:C:\Users\skyline\movie.mkv`, `Videos\movie.mkv`, `C:relative.mkv`},
 			want: []string{`file:C:\Users\skyline\movie.mkv`, `Videos\movie.mkv`, `C:relative.mkv`},
 		},
+		{
+			name: "files opened on the server stay unchanged",
+			in:   []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `C:\tmp\out.mp4`},
+			want: []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `file:C:/tmp/out.mp4`},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			in := slices.Clone(tt.in)
 			got := addFileProtocolToDrivePaths(tt.in)
+			if !reflect.DeepEqual(tt.in, in) {
+				t.Errorf("input modified: %q, was %q", tt.in, in)
+			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("addFileProtocolToDrivePaths() = %q, want %q", got, tt.want)
 			}

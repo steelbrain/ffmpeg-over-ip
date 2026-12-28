@@ -132,5 +132,33 @@ if [ "$EXIT_CODE" -eq 0 ]; then
 fi
 echo "PASS: auth failure rejected (exit code $EXIT_CODE)"
 
+# --- Test 5: Windows drive-letter paths ---
+# This client isn't on Windows, so "C:/win/..." is a relative path here:
+# run it from a directory that has a "C:" directory in it.
+echo ""
+echo "--- Test 5: Windows drive-letter output paths ---"
+mkdir -p "$TMPDIR_TEST/drive/C:/win"
+EXIT_CODE=0
+(cd "$TMPDIR_TEST/drive" && FFMPEG_OVER_IP_CLIENT_CONFIG="$TMPDIR_TEST/client.jsonc" \
+    "$BIN_DIR/ffmpeg-over-ip-client" -loglevel error \
+    -f lavfi -i "color=c=green:s=64x64:d=3:r=5" \
+    -c:v rawvideo -f hls -hls_time 1 \
+    -hls_segment_filename 'C:\win\seg%d.ts' -y 'C:\win\out.m3u8') || EXIT_CODE=$?
+
+if [ "$EXIT_CODE" -ne 0 ]; then
+    echo "FAIL: client exited with code $EXIT_CODE"
+    exit 1
+fi
+if [ ! -s "$TMPDIR_TEST/drive/C:/win/seg0.ts" ]; then
+    echo "FAIL: segment not written"
+    exit 1
+fi
+if ! grep -qx 'seg0.ts' "$TMPDIR_TEST/drive/C:/win/out.m3u8"; then
+    echo "FAIL: playlist entries are not relative:"
+    cat "$TMPDIR_TEST/drive/C:/win/out.m3u8"
+    exit 1
+fi
+echo "PASS: segments written, playlist entries relative"
+
 echo ""
 echo "test-client-server: ALL PASSED"
