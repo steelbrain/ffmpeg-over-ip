@@ -31,6 +31,15 @@ cp build/ffmpeg/bin/ffprobe build/
 ```
 
 
+### Release ffmpeg bundles
+
+The Release workflow (`.github/workflows/release.yml`) builds the full ffmpeg for every platform with `scripts/build-release.sh`, on GitHub's runners. You don't need to build it yourself or commit binaries.
+
+- **When it builds.** Each finished bundle is cached under a hash of the jellyfin-ffmpeg submodule commit, `patches/`, `fio/fio.c`, `fio/fio.h` and `scripts/build-release.sh`. A commit that changes none of them reuses the bundles. GitHub drops caches that go unused for 7 days, and then the next run builds them again.
+- **Dependencies.** For the Linux and Windows bundles, the images with ffmpeg's dependencies are kept on GHCR, tagged with the jellyfin-ffmpeg commit. After updating the submodule, the first run builds them from scratch, which takes a few hours. The macOS bundles build their dependencies every time.
+- **Tests.** Every run tests each bundle natively on its own platform before packaging it: `tests/release/test-bundle.sh`, and on Linux and macOS the integration tests too.
+- **Releasing.** Push the release commit to `main` and wait for its Release run to pass, then push the `v*` tag. The tag's run takes the bundles from the cache and publishes the release.
+
 ## Running Tests
 
 ```bash
@@ -72,7 +81,7 @@ The client and server must run the same release. The server checks the protocol 
 - `patches/` — patches applied to jellyfin-ffmpeg source (GPL v3)
 - `third_party/jellyfin-ffmpeg/` — jellyfin-ffmpeg submodule
 - `scripts/` — build scripts
-- `tests/` — integration tests and static analysis
+- `tests/` — integration tests, release bundle tests and static analysis
 
 ## License
 

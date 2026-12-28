@@ -16,9 +16,13 @@
 #   macarm64      macOS ARM64        (native, requires Xcode)
 #   mac64         macOS x86_64       (native, cross-compile on ARM)
 #
+# The Release workflow (.github/workflows/release.yml) runs this for every
+# target; there's normally no need to run it by hand.
+#
 # Environment:
 #   GHCR_REPO     GHCR image repo for caching (e.g. ghcr.io/myorg/myrepo)
-#                 If set, images are pulled from / pushed to this registry.
+#                 If set, images are pulled from / pushed to this registry,
+#                 tagged with the jellyfin-ffmpeg commit and the host's CPU.
 #                 Only used for Docker-based builds.
 #
 set -euo pipefail
@@ -56,34 +60,47 @@ if [[ "$TARGET" == win64 ]] && ! command -v zip &>/dev/null; then
     exit 1
 fi
 
-# --- Helper: pull cached image or build locally ---
-build_or_pull() {
-    local local_tag="$1"
-    shift
+# --- Helpers: cache images in GHCR_REPO ---
+# The images depend only on the jellyfin-ffmpeg commit and the CPU they run on.
+IMAGE_TAG="$(git -C "$VENDOR_DIR" rev-parse --short=12 HEAD)-$(uname -m)"
 
-    if [[ -n "$GHCR_REPO" ]]; then
-        local ghcr_tag="${local_tag/$LOCAL_REPO/$GHCR_REPO}"
-        echo "  Trying cached image $ghcr_tag..."
-        if docker pull "$ghcr_tag" 2>/dev/null; then
-            docker tag "$ghcr_tag" "$local_tag"
-            echo "  Using cached image."
-            return 0
-        fi
-        echo "  No cached image found, building..."
-    fi
-
-    docker build -t "$local_tag" "$@"
+ghcr_name() {
+    local name="${1/$LOCAL_REPO/$GHCR_REPO}"
+    echo "${name%:latest}:$IMAGE_TAG"
 }
 
-# --- Helper: push image to GHCR cache ---
-push_cache() {
-    local local_tag="$1"
+# Pull a cached image; fails if there is none
+pull_cache() {
+    local local_tag="$1" ghcr_tag
+    [[ -n "$GHCR_REPO" ]] || return 1
+
+    ghcr_tag="$(ghcr_name "$local_tag")"
+    echo "  Trying cached image $ghcr_tag..."
+    if docker pull "$ghcr_tag"; then
+        docker tag "$ghcr_tag" "$local_tag"
+        echo "  Using cached image."
+        return 0
+    fi
+    echo "  No cached image found."
+    return 1
+}
+
+# Pull a cached image, or build it and add it to the cache
+build_or_pull() {
+    local local_tag="$1" ghcr_tag
+    shift
+
+    if pull_cache "$local_tag"; then
+        return 0
+    fi
+    docker build -t "$local_tag" "$@"
 
     if [[ -n "$GHCR_REPO" ]]; then
-        local ghcr_tag="${local_tag/$LOCAL_REPO/$GHCR_REPO}"
+        ghcr_tag="$(ghcr_name "$local_tag")"
         echo "  Pushing $ghcr_tag..."
         docker tag "$local_tag" "$ghcr_tag"
-        docker push "$ghcr_tag"
+        # Pull requests from forks can't push. The build doesn't need it.
+        docker push "$ghcr_tag" || echo "  Could not push $ghcr_tag, continuing without."
     fi
 }
 
@@ -303,8 +320,6 @@ cd "$BUILDER_DIR"
 # bits in place after the submodule reset (which is why this re-applies every
 # build). Literal string replacements that assert-on-miss, so a future submodule
 # bump that moves these lines fails loudly instead of silently no-op'ing.
-# CI builds ffmpeg via scripts/build-ffmpeg.sh, not this script, so these patches
-# only ever run here.
 python3 - "$(uname -s)" <<'PYEOF'
 import sys
 host = sys.argv[1]
@@ -338,30 +353,36 @@ patch("build.sh", [
     ("dpkg-parsechangelog --show-field Version -l ffbuild/ffmpeg/debian/changelog",  # Debian-only
      "awk -F'[()]' '/^jellyfin-ffmpeg/{print $2; exit}' ffbuild/ffmpeg/debian/changelog"),
 ])
+# invisible-mirror.net, crosstool-ng's first choice for ncurses, answers GitHub's
+# runners with a web page, which then fails the checksum. Use the GNU mirrors.
+for target in ("linux64", "linuxarm64"):
+    patch(f"images/base-{target}/ct-ng-config", [
+        ('CT_NCURSES_MIRRORS="https://invisible-mirror.net/archives/ncurses $(CT_Mirrors GNU ncurses)"',
+         'CT_NCURSES_MIRRORS="$(CT_Mirrors GNU ncurses)"'),
+    ])
 if host == "Darwin":
     patch("build.sh", [('stat -c "%u"', 'stat -f "%u"')])  # BSD stat uses -f, not GNU -c
 PYEOF
 
-echo "Base image..."
-build_or_pull "$LOCAL_REPO/base:latest" "images/base/"
-push_cache "$LOCAL_REPO/base:latest"
+if ! pull_cache "$LOCAL_REPO/$TARGET-gpl:latest"; then
+    echo "Base image..."
+    build_or_pull "$LOCAL_REPO/base:latest" "images/base/"
 
-echo "Base-$TARGET image..."
-build_or_pull "$LOCAL_REPO/base-$TARGET:latest" \
-    --build-arg "GH_REPO=$LOCAL_REPO" "images/base-$TARGET/"
-push_cache "$LOCAL_REPO/base-$TARGET:latest"
+    echo "Base-$TARGET image..."
+    build_or_pull "$LOCAL_REPO/base-$TARGET:latest" \
+        --build-arg "GH_REPO=$LOCAL_REPO" "images/base-$TARGET/"
 
-echo "Generating Dockerfile for $TARGET-gpl..."
-REGISTRY_OVERRIDE=localhost GITHUB_REPOSITORY="ffmpeg-over-ip" \
-    ./generate.sh "$TARGET" gpl
+    echo "Generating Dockerfile for $TARGET-gpl..."
+    REGISTRY_OVERRIDE=localhost GITHUB_REPOSITORY="ffmpeg-over-ip" \
+        ./generate.sh "$TARGET" gpl
 
-# Remove --link from COPY instructions — incompatible with overlayfs-on-overlayfs (Docker-in-K8s)
-# (temp-file rewrite instead of `sed -i`, which differs between GNU and macOS/BSD sed)
-sed 's/COPY --link /COPY /g' Dockerfile > Dockerfile.tmp && mv Dockerfile.tmp Dockerfile
+    # Remove --link from COPY instructions — incompatible with overlayfs-on-overlayfs (Docker-in-K8s)
+    # (temp-file rewrite instead of `sed -i`, which differs between GNU and macOS/BSD sed)
+    sed 's/COPY --link /COPY /g' Dockerfile > Dockerfile.tmp && mv Dockerfile.tmp Dockerfile
 
-echo "$TARGET-gpl image (all HW acceleration deps)..."
-build_or_pull "$LOCAL_REPO/$TARGET-gpl:latest" "."
-push_cache "$LOCAL_REPO/$TARGET-gpl:latest"
+    echo "$TARGET-gpl image (all HW acceleration deps)..."
+    build_or_pull "$LOCAL_REPO/$TARGET-gpl:latest" "."
+fi
 
 echo ""
 echo "=== Images ready ==="
