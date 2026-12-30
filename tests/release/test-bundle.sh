@@ -124,6 +124,18 @@ grep -q '^seg5\.ts' "$OUT/out.m3u8" || fail "playlist entries aren't relative: $
 [ ! -e "$OUT/seg0.ts" ] || fail "old segments weren't deleted"
 pass "HLS with relative entries and deleted segments"
 
+# The arguments of Jellyfin's music transcodes
+client -i "$INPUT" -map 0:a -c copy -f hls -hls_time 1 -hls_segment_type fmp4 \
+    -hls_fmp4_init_filename "$WIN_OUT"'\music-1.mp4' \
+    -hls_segment_filename "$WIN_OUT"'\music%d.mp4' "$WIN_OUT"'\music.m3u8'
+[ -s "$OUT/music-1.mp4" ] || fail "the init file isn't next to the playlist: $(find "$WORK/client" -name '*music-1.mp4')"
+[ -s "$OUT/music0.mp4" ] || fail "no fMP4 segments written"
+if [[ "$TARGET" != win64 ]]; then # ffmpeg on Windows writes the full path
+    grep -q 'EXT-X-MAP:URI="music-1\.mp4"' "$OUT/music.m3u8" ||
+        fail "the init file's entry isn't relative: $(cat "$OUT/music.m3u8")"
+fi
+pass "fMP4 HLS with a full path for the init file"
+
 for PASS in 1 2; do
     client -i "$INPUT" -map 0:v -c:v libvpx-vp9 -b:v 100k \
         -pass "$PASS" -passlogfile "$PASSLOG" -f webm "$WIN_OUT"'\out.webm'

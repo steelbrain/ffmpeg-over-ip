@@ -79,6 +79,43 @@ func TestAddFileProtocolToDrivePaths(t *testing.T) {
 			want: []string{"-hls_fmp4_init_filename", `init.mp4`},
 		},
 		{
+			name: "hls fmp4 init filename below the playlist's directory",
+			in:   []string{"-hls_fmp4_init_filename", `c:\HLS\v%v\init.mp4`, "-master_pl_name", "master.m3u8", `C:\hls\out.m3u8`},
+			want: []string{"-hls_fmp4_init_filename", `v%v/init.mp4`, "-master_pl_name", "master.m3u8", `file:C:/hls/out.m3u8`},
+		},
+		{
+			name: "hls fmp4 init filename outside the playlist's directory",
+			in:   []string{"-hls_fmp4_init_filename", `C:\hls2\init.mp4`, `C:\hls\out.m3u8`},
+			want: []string{"-hls_fmp4_init_filename", `init.mp4`, `file:C:/hls/out.m3u8`},
+		},
+		{
+			name: "hls fmp4 init filename for each of two playlists",
+			in: []string{
+				"-hls_fmp4_init_filename", `C:\a\x\init.mp4`, `C:\a\out.m3u8`,
+				"-hls_fmp4_init_filename", `C:\b\y\init.mp4`, `C:\b\out.m3u8`,
+			},
+			want: []string{
+				"-hls_fmp4_init_filename", `x/init.mp4`, `file:C:/a/out.m3u8`,
+				"-hls_fmp4_init_filename", `y/init.mp4`, `file:C:/b/out.m3u8`,
+			},
+		},
+		{
+			name: "hls fmp4 init filename stays a full path when the muxer sees no playlist directory",
+			in: []string{
+				"-hls_fmp4_init_filename", `file:C:\hls\init.mp4`, `file:C:\hls\out.m3u8`,
+				"-hls_fmp4_init_filename", `C:\hls\init.mp4`, `hls\out.m3u8`,
+			},
+			want: []string{
+				"-hls_fmp4_init_filename", `file:C:\hls\init.mp4`, `file:C:\hls\out.m3u8`,
+				"-hls_fmp4_init_filename", `file:C:/hls/init.mp4`, `hls\out.m3u8`,
+			},
+		},
+		{
+			name: "relative hls fmp4 init filename stays unchanged",
+			in:   []string{"-hls_fmp4_init_filename", `init.mp4`, `C:\hls\out.m3u8`},
+			want: []string{"-hls_fmp4_init_filename", `init.mp4`, `file:C:/hls/out.m3u8`},
+		},
+		{
 			name: "files opened on the server stay unchanged",
 			in:   []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `C:\tmp\out.mp4`},
 			want: []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `file:C:/tmp/out.mp4`},

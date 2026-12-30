@@ -32,30 +32,68 @@ func opensValueOnServer(arg string) bool {
 	return false
 }
 
-// hlsInitFilenameOption reports whether arg is the HLS muxer option for the
-// fMP4 init segment's filename. The muxer joins that filename with the
-// playlist's directory, so it must stay relative; otherwise the full path is
-// nested inside its own directory.
-func hlsInitFilenameOption(arg string) bool {
-	name, _, _ := strings.Cut(arg, ":")
-	return name == "-hls_fmp4_init_filename"
+// cutDrivePath returns the Windows drive path in arg with forward slashes. arg
+// is either the path itself or a "file:" URL of one.
+func cutDrivePath(arg string) (path string, ok bool) {
+	path = strings.TrimPrefix(arg, "file:")
+	return strings.ReplaceAll(path, `\`, "/"), isWindowsDrivePath(path)
 }
 
-// windowsBaseName returns the last path component of arg, splitting on both
-// Windows and URL separators. Any "%v" or "%d" pattern in the file name stays
-// for the muxer to expand.
-func windowsBaseName(arg string) string {
-	if i := strings.LastIndexAny(arg, `\/`); i >= 0 {
-		return arg[i+1:]
+// hlsPlaylist returns the first HLS playlist in args, the arguments after an
+// HLS option. Options come before the output they are for, so that is the
+// playlist the option belongs to. It returns "" if no argument looks like one.
+func hlsPlaylist(args []string) string {
+	for i, arg := range args {
+		if i > 0 && args[i-1] == "-master_pl_name" {
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(arg), ".m3u8") {
+			return arg
+		}
 	}
-	return arg
+	return ""
 }
 
-// isFileURLDrivePath reports whether arg is "file:" followed by a Windows
-// drive path, as Jellyfin sends for HLS outputs.
-func isFileURLDrivePath(arg string) bool {
-	path, ok := strings.CutPrefix(arg, "file:")
-	return ok && isWindowsDrivePath(path)
+// hlsInitFilename returns the value to pass for -hls_fmp4_init_filename when
+// the client's value is a Windows drive path, with or without "file:". rest is
+// the arguments after the value.
+//
+// The HLS muxer appends the value to the playlist's directory, so a full path
+// would be nested inside that directory. The result is relative to it instead:
+// the rest of the path if the file belongs below that directory, otherwise only
+// the file name. "%v" and other patterns stay for the muxer to expand.
+//
+// ok is false if value needs no such change. That includes playlists without a
+// "/", like `file:C:\x\out.m3u8` or `x\out.m3u8`: the muxer sees no directory in
+// those and opens the value as it is, so only a full path ends up in the right
+// place.
+func hlsInitFilename(value string, rest []string) (name string, ok bool) {
+	path, ok := cutDrivePath(value)
+	if !ok {
+		return "", false
+	}
+	name = path[strings.LastIndex(path, "/")+1:]
+	if name == "" {
+		return "", false
+	}
+
+	playlist := hlsPlaylist(rest)
+	if playlist == "" {
+		return name, true
+	}
+	if isWindowsDrivePath(playlist) {
+		playlist, _ = cutDrivePath(playlist) // as ffmpeg will get it
+	}
+	dir := playlist[:strings.LastIndex(playlist, "/")+1]
+	if dir == "" {
+		return "", false
+	}
+	dir = strings.TrimPrefix(dir, "file:")
+	// Windows paths are case-insensitive
+	if len(path) > len(dir) && strings.EqualFold(path[:len(dir)], dir) {
+		name = path[len(dir):]
+	}
+	return name, true
 }
 
 // addFileProtocolToDrivePaths prefixes absolute Windows paths with "file:"
@@ -66,19 +104,18 @@ func isFileURLDrivePath(arg string) bool {
 // With the prefix, ffmpeg opens the path through the tunnel, and the Windows
 // client accepts forward slashes. The HLS muxer needs them: outside Windows
 // it only splits paths at "/", so with backslashes it would write the full
-// path of each segment into the playlist instead of its name. Its
-// -hls_fmp4_init_filename is a filename relative to the playlist, though, so
-// a drive path there (with or without its "file:" prefix) becomes only its
-// base name.
+// path of each segment into the playlist instead of its name.
+//
+// The value of -hls_fmp4_init_filename becomes relative to the playlist
+// instead, see hlsInitFilename.
 //
 // args is not modified.
 func addFileProtocolToDrivePaths(args []string) []string {
 	out := append([]string(nil), args...)
 	for i, arg := range args {
-		if i > 0 && hlsInitFilenameOption(args[i-1]) &&
-			(isWindowsDrivePath(arg) || isFileURLDrivePath(arg)) {
-			if base := windowsBaseName(arg); base != "" {
-				out[i] = base
+		if i > 0 && args[i-1] == "-hls_fmp4_init_filename" {
+			if name, ok := hlsInitFilename(arg, args[i+1:]); ok {
+				out[i] = name
 				continue
 			}
 		}

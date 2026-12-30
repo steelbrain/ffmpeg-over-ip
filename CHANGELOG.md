@@ -14,7 +14,8 @@ the `v1`–`v4` history.
   server.** Jellyfin sends `-hls_fmp4_init_filename` as a full drive-letter
   path. The HLS muxer joins that value with the playlist's directory, so the
   path was nested under itself and opening it failed on Windows. The server
-  now passes only the file name, next to the playlist.
+  now passes that path relative to the playlist's directory. A file meant for a
+  directory outside of it is written next to the playlist.
 
 ## 7.0.2 - 2026-12-28
 
