@@ -8,14 +8,22 @@ the `v1`–`v4` history.
 
 ## Unreleased
 
+## 7.0.3 - 2026-12-30
+
+A bug fix for Linux and macOS servers with Windows clients. To get it, upgrade
+`ffmpeg-over-ip-server` on the server machine. The protocol is unchanged, so
+7.0.0 to 7.0.2 clients work with a 7.0.3 server, and the client itself has no
+changes. The bundled ffmpeg is the same as in 7.0.2.
+
 ### Fixed
 
-- **Jellyfin music transcodes work with a Windows client and a Linux or macOS
-  server.** Jellyfin sends `-hls_fmp4_init_filename` as a full drive-letter
-  path. The HLS muxer joins that value with the playlist's directory, so the
-  path was nested under itself and opening it failed on Windows. The server
-  now passes that path relative to the playlist's directory. A file meant for a
-  directory outside of it is written next to the playlist.
+- **Jellyfin transcodes to fMP4 HLS, such as music, work with a Windows client
+  and a Linux or macOS server** (#32, thanks to @skyline75489). Jellyfin sends
+  `-hls_fmp4_init_filename` as a full drive-letter path. The HLS muxer joins
+  that value with the playlist's directory, so the path was nested under itself
+  and opening it failed on Windows. The server now passes that path relative to
+  the playlist's directory. A file meant for a directory outside of it is
+  written next to the playlist.
 
 ## 7.0.2 - 2026-12-28
 
