@@ -8,6 +8,14 @@ the `v1`–`v4` history.
 
 ## Unreleased
 
+### Fixed
+
+- **Jellyfin music transcodes work with a Windows client and a Linux or macOS
+  server.** Jellyfin sends `-hls_fmp4_init_filename` as a full drive-letter
+  path. The HLS muxer joins that value with the playlist's directory, so the
+  path was nested under itself and opening it failed on Windows. The server
+  now passes only the file name, next to the playlist.
+
 ## 7.0.2 - 2026-12-28
 
 Updates the bundled ffmpeg from jellyfin-ffmpeg 8.1.3-2 to 8.1.4-1 (#31). To get

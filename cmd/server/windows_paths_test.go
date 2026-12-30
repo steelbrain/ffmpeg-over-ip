@@ -43,6 +43,42 @@ func TestAddFileProtocolToDrivePaths(t *testing.T) {
 			want: []string{`file:C:\Users\skyline\movie.mkv`, `Videos\movie.mkv`, `C:relative.mkv`},
 		},
 		{
+			name: "hls fmp4 init filename becomes relative to playlist",
+			in: []string{
+				"-hls_fmp4_init_filename", `C:\ProgramData\Jellyfin\cache\hash-1.mp4`,
+				"-hls_segment_filename", `C:\ProgramData\Jellyfin\cache\hash%d.mp4`,
+				"-y", `C:\ProgramData\Jellyfin\cache\hash.m3u8`,
+			},
+			want: []string{
+				"-hls_fmp4_init_filename", `hash-1.mp4`,
+				"-hls_segment_filename", `file:C:/ProgramData/Jellyfin/cache/hash%d.mp4`,
+				"-y", `file:C:/ProgramData/Jellyfin/cache/hash.m3u8`,
+			},
+		},
+		{
+			name: "hls fmp4 init filename with forward slashes",
+			in:   []string{"-hls_fmp4_init_filename", `C:/ProgramData/Jellyfin/cache/init.mp4`},
+			want: []string{"-hls_fmp4_init_filename", `init.mp4`},
+		},
+		{
+			name: "already prefixed hls fmp4 init filename becomes relative",
+			in: []string{
+				"-hls_fmp4_init_filename", `file:C:/ProgramData/Jellyfin/cache/hash-1.mp4`,
+				"-hls_segment_filename", `file:C:/ProgramData/Jellyfin/cache/hash%d.mp4`,
+				"-y", `file:C:/ProgramData/Jellyfin/cache/hash.m3u8`,
+			},
+			want: []string{
+				"-hls_fmp4_init_filename", `hash-1.mp4`,
+				"-hls_segment_filename", `file:C:/ProgramData/Jellyfin/cache/hash%d.mp4`,
+				"-y", `file:C:/ProgramData/Jellyfin/cache/hash.m3u8`,
+			},
+		},
+		{
+			name: "already prefixed hls fmp4 init filename with backslashes",
+			in:   []string{"-hls_fmp4_init_filename", `file:C:\ProgramData\Jellyfin\cache\init.mp4`},
+			want: []string{"-hls_fmp4_init_filename", `init.mp4`},
+		},
+		{
 			name: "files opened on the server stay unchanged",
 			in:   []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `C:\tmp\out.mp4`},
 			want: []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `file:C:/tmp/out.mp4`},
