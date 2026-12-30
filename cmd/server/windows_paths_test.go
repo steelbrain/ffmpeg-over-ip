@@ -116,6 +116,36 @@ func TestAddFileProtocolToDrivePaths(t *testing.T) {
 			want: []string{"-hls_fmp4_init_filename", `init.mp4`, `file:C:/hls/out.m3u8`},
 		},
 		{
+			name: "hls master playlist name becomes relative",
+			in:   []string{"-master_pl_name", `C:\hls\master.m3u8`, "-y", `C:\hls\out.m3u8`},
+			want: []string{"-master_pl_name", `master.m3u8`, "-y", `file:C:/hls/out.m3u8`},
+		},
+		{
+			name: "already prefixed hls master playlist name becomes relative",
+			in:   []string{"-master_pl_name", `file:C:\hls\master.m3u8`, `file:C:/hls/out.m3u8`},
+			want: []string{"-master_pl_name", `master.m3u8`, `file:C:/hls/out.m3u8`},
+		},
+		{
+			name: "hls master playlist name loses other directories",
+			in:   []string{"-master_pl_name", `C:\hls\sub\master.m3u8`, `C:\hls\v%v\out.m3u8`},
+			want: []string{"-master_pl_name", `master.m3u8`, `file:C:/hls/v%v/out.m3u8`},
+		},
+		{
+			name: "hls master playlist name is written like a playlist with backslashes",
+			in:   []string{"-master_pl_name", `C:/hls/master.m3u8`, `file:C:\hls\out.m3u8`},
+			want: []string{"-master_pl_name", `file:C:\hls\master.m3u8`, `file:C:\hls\out.m3u8`},
+		},
+		{
+			name: "relative hls master playlist name stays unchanged",
+			in:   []string{"-master_pl_name", `master.m3u8`, `C:\hls\out.m3u8`},
+			want: []string{"-master_pl_name", `master.m3u8`, `file:C:/hls/out.m3u8`},
+		},
+		{
+			name: "hls init filename and master playlist name together",
+			in:   []string{"-hls_fmp4_init_filename", `C:\hls\x\init.mp4`, "-master_pl_name", `C:\hls\master.m3u8`, `C:\hls\out.m3u8`},
+			want: []string{"-hls_fmp4_init_filename", `x/init.mp4`, "-master_pl_name", `master.m3u8`, `file:C:/hls/out.m3u8`},
+		},
+		{
 			name: "files opened on the server stay unchanged",
 			in:   []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `C:\tmp\out.mp4`},
 			want: []string{"-passlogfile:v:0", `C:\tmp\pass`, "-vstats_file", `C:\tmp\vstats`, "-x265-stats", `C:\tmp\x265`, `file:C:/tmp/out.mp4`},

@@ -39,15 +39,25 @@ func cutDrivePath(arg string) (path string, ok bool) {
 	return strings.ReplaceAll(path, `\`, "/"), isWindowsDrivePath(path)
 }
 
+// drivePathToFileURL turns a Windows drive path into the "file:" URL that
+// ffmpeg gets for it.
+func drivePathToFileURL(path string) string {
+	return "file:" + strings.ReplaceAll(path, `\`, "/")
+}
+
 // hlsPlaylist returns the first HLS playlist in args, the arguments after an
 // HLS option. Options come before the output they are for, so that is the
-// playlist the option belongs to. It returns "" if no argument looks like one.
+// playlist the option belongs to. A drive path is returned the way ffmpeg will
+// get it. The result is "" if no argument looks like a playlist.
 func hlsPlaylist(args []string) string {
 	for i, arg := range args {
 		if i > 0 && args[i-1] == "-master_pl_name" {
 			continue
 		}
 		if strings.HasSuffix(strings.ToLower(arg), ".m3u8") {
+			if isWindowsDrivePath(arg) {
+				return drivePathToFileURL(arg)
+			}
 			return arg
 		}
 	}
@@ -81,9 +91,6 @@ func hlsInitFilename(value string, rest []string) (name string, ok bool) {
 	if playlist == "" {
 		return name, true
 	}
-	if isWindowsDrivePath(playlist) {
-		playlist, _ = cutDrivePath(playlist) // as ffmpeg will get it
-	}
 	dir := playlist[:strings.LastIndex(playlist, "/")+1]
 	if dir == "" {
 		return "", false
@@ -96,6 +103,37 @@ func hlsInitFilename(value string, rest []string) (name string, ok bool) {
 	return name, true
 }
 
+// hlsMasterName is hlsInitFilename for -master_pl_name. The muxer appends that
+// value to the playlist's directory too, or to the one above if the directory
+// has "%v" in its name.
+//
+// The result is only the file name, even if the client asked for another
+// directory: the muxer can't refer to the playlists from a master playlist
+// elsewhere and would leave it empty.
+//
+// For a playlist without a "/" the muxer opens the value as it is, and finds
+// the playlist only if both paths are written the same way. So next to a
+// `file:C:\x\out.m3u8` the master playlist's path gets backslashes as well.
+func hlsMasterName(value string, rest []string) (name string, ok bool) {
+	path, ok := cutDrivePath(value)
+	if !ok {
+		return "", false
+	}
+	name = path[strings.LastIndex(path, "/")+1:]
+	if name == "" {
+		return "", false
+	}
+
+	playlist := hlsPlaylist(rest)
+	if playlist == "" || strings.Contains(playlist, "/") {
+		return name, true
+	}
+	if _, ok := cutDrivePath(playlist); ok {
+		return "file:" + strings.ReplaceAll(path, "/", `\`), true
+	}
+	return "", false
+}
+
 // addFileProtocolToDrivePaths prefixes absolute Windows paths with "file:"
 // and converts their backslashes to forward slashes. It is for servers that
 // don't run Windows: ffmpeg there parses the drive letter of a Windows
@@ -106,8 +144,8 @@ func hlsInitFilename(value string, rest []string) (name string, ok bool) {
 // it only splits paths at "/", so with backslashes it would write the full
 // path of each segment into the playlist instead of its name.
 //
-// The value of -hls_fmp4_init_filename becomes relative to the playlist
-// instead, see hlsInitFilename.
+// The values of -hls_fmp4_init_filename and -master_pl_name become relative to
+// the playlist instead, see hlsInitFilename and hlsMasterName.
 //
 // args is not modified.
 func addFileProtocolToDrivePaths(args []string) []string {
@@ -119,10 +157,16 @@ func addFileProtocolToDrivePaths(args []string) []string {
 				continue
 			}
 		}
+		if i > 0 && args[i-1] == "-master_pl_name" {
+			if name, ok := hlsMasterName(arg, args[i+1:]); ok {
+				out[i] = name
+				continue
+			}
+		}
 		if !isWindowsDrivePath(arg) || (i > 0 && opensValueOnServer(args[i-1])) {
 			continue
 		}
-		out[i] = "file:" + strings.ReplaceAll(arg, `\`, "/")
+		out[i] = drivePathToFileURL(arg)
 	}
 	return out
 }

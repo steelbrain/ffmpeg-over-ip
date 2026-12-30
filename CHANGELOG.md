@@ -8,6 +8,16 @@ the `v1`–`v4` history.
 
 ## Unreleased
 
+### Fixed
+
+- **HLS master playlists work with a full drive-letter path** from a Windows
+  client on a Linux or macOS server. The HLS muxer joins the value of
+  `-master_pl_name` with the playlist's directory, so a path like
+  `C:\hls\master.m3u8` was nested under itself, and the file stayed empty where
+  it could be created. The server now passes only the file name, so the master
+  playlist is always written where ffmpeg puts a plain name: next to the
+  playlist, or one directory up if the playlist's directory has `%v` in its name.
+
 ## 7.0.3 - 2026-12-30
 
 A bug fix for Linux and macOS servers with Windows clients. To get it, upgrade

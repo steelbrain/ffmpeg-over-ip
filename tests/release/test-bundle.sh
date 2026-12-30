@@ -136,6 +136,14 @@ if [[ "$TARGET" != win64 ]]; then # ffmpeg on Windows writes the full path
 fi
 pass "fMP4 HLS with a full path for the init file"
 
+MASTER="$WIN_OUT"'\master.m3u8'
+[[ "$TARGET" == win64 ]] && MASTER=master.m3u8 # ffmpeg on Windows needs a plain name
+client -i "$INPUT" -map 0:a -c copy -f hls -hls_time 1 -master_pl_name "$MASTER" \
+    -hls_segment_filename "$WIN_OUT"'\variant%d.ts' "$WIN_OUT"'\variant.m3u8'
+grep -q '^variant\.m3u8' "$OUT/master.m3u8" ||
+    fail "no master playlist with the variant: $(find "$WORK/client" -name '*master.m3u8')"
+pass "HLS master playlist"
+
 for PASS in 1 2; do
     client -i "$INPUT" -map 0:v -c:v libvpx-vp9 -b:v 100k \
         -pass "$PASS" -passlogfile "$PASSLOG" -f webm "$WIN_OUT"'\out.webm'
