@@ -6,6 +6,12 @@ on:
     tags: ['v*']
   pull_request:
 
+# Runs for main and tags finish, one at a time per ref, so the next one can
+# reuse the ffmpeg bundles. Elsewhere a new push replaces the previous run.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
+
 permissions:
   contents: read
 
@@ -13,8 +19,171 @@ env:
   GO_VERSION: "1.24"
 
 jobs:
+  # Builds the patched ffmpeg for every platform with scripts/build-release.sh.
+  # A finished bundle is cached under a hash of everything that goes into it,
+  # so only commits that change ffmpeg build it again.
+  ffmpeg:
+    name: ffmpeg ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      packages: write # images with ffmpeg's dependencies, on GHCR
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux64
+            runner: ubuntu-24.04
+          - target: linuxarm64
+            runner: ubuntu-24.04-arm
+          - target: win64
+            runner: ubuntu-24.04
+          - target: macarm64
+            runner: macos-26
+          - target: mac64
+            runner: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Hash the build's inputs
+        id: inputs
+        run: |
+          set -euo pipefail
+          HASH=$(git rev-parse HEAD:third_party/jellyfin-ffmpeg HEAD:patches \
+            HEAD:fio/fio.c HEAD:fio/fio.h HEAD:scripts/build-release.sh | git hash-object --stdin)
+          echo "hash=$HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Restore bundle
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: bundle
+          key: ffmpeg-bundle-${{ matrix.target }}-${{ steps.inputs.outputs.hash }}
+
+      - name: Check out jellyfin-ffmpeg
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: git submodule update --init --depth 1 third_party/jellyfin-ffmpeg
+
+      # The dependencies are some 40 image stages. Docker builds as many at
+      # once as it can, each with make -j, which is too much for a runner's
+      # memory. Podman builds them one after another.
+      - name: Set up podman
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update
+          sudo apt-get install -y podman rsync zip
+          sudo ln -s "$(command -v podman)" /usr/local/bin/docker
+          # crosstool-ng needs more open files than podman's default of 1024
+          sudo mkdir -p /etc/containers/containers.conf.d
+          printf '[containers]\ndefault_ulimits = ["nofile=65536:65536"]\n' |
+            sudo tee /etc/containers/containers.conf.d/nofile.conf
+          docker --version
+          docker run --rm docker.io/library/busybox sh -c 'ulimit -Hn'
+          df -h /
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build ffmpeg
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          # Not .../ffmpeg-over-ip/*: packages of those names exist that Actions can't write to
+          GHCR_REPO: ghcr.io/${{ github.repository }}/build
+        run: |
+          set -euo pipefail
+          bash scripts/build-release.sh ${{ matrix.target }}
+          mkdir -p bundle
+          mv third_party/jellyfin-ffmpeg/builder/artifacts/*_${{ matrix.target }}-gpl.* bundle/
+
+      - name: Save bundle
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: bundle
+          key: ffmpeg-bundle-${{ matrix.target }}-${{ steps.inputs.outputs.hash }}
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-bundle-${{ matrix.target }}
+          path: bundle
+          compression-level: 0
+          retention-days: 7
+
+  # Tests each bundle on the platform it is for, natively
+  test-ffmpeg:
+    name: Test ffmpeg ${{ matrix.target }}
+    needs: ffmpeg
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux64
+            runner: ubuntu-24.04
+          - target: linuxarm64
+            runner: ubuntu-24.04-arm
+          - target: win64
+            runner: windows-latest
+          - target: macarm64
+            runner: macos-26
+          - target: mac64
+            runner: macos-26-intel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Download bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-bundle-${{ matrix.target }}
+          path: bundle
+
+      - name: Extract bundle
+        run: |
+          mkdir -p build/ffmpeg/bin
+          case "$(ls bundle/*)" in
+            *.tar.xz) tar xf bundle/*.tar.xz -C build/ffmpeg/bin ;;
+            *.zip)    7z x bundle/*.zip -obuild/ffmpeg/bin ;; # Git Bash has no unzip
+          esac
+
+      - name: Test bundle
+        run: bash tests/release/test-bundle.sh ${{ matrix.target }} build/ffmpeg/bin
+
+      # These need symlinks and POSIX paths, so not on Windows
+      - name: Run integration tests
+        if: runner.os != 'Windows'
+        run: |
+          for bin in fio_copy fio_ops; do
+            cc -Wall -Wextra -Werror -std=c11 -DFIO_TESTING -D_DEFAULT_SOURCE \
+              -Ifio -o tests/fio-bins/$bin fio/fio.c tests/fio-bins/$bin.c -lpthread
+          done
+          FAILED=0
+          for test in tests/integration/test-*.sh; do
+            echo "::group::$(basename "$test")"
+            CODE=0
+            bash "$test" || CODE=$?
+            echo "::endgroup::"
+            if [ "$CODE" -eq 0 ]; then
+              echo "PASSED: $(basename "$test")"
+            else
+              echo "FAILED: $(basename "$test")"
+              FAILED=1
+            fi
+          done
+          exit "$FAILED"
+
   build:
     name: ${{ matrix.platform }}
+    needs: test-ffmpeg
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -69,10 +238,16 @@ jobs:
           go build -trimpath -ldflags="-s -w" \
             -o ffmpeg-over-ip-server${{ matrix.ext }} ./cmd/server
 
+      - name: Download ffmpeg bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-bundle-${{ matrix.ffmpeg_target }}
+          path: bundle
+
       - name: Extract ffmpeg binaries
         run: |
           mkdir -p ffmpeg-bin
-          ARCHIVE=$(ls artifacts/*_${{ matrix.ffmpeg_target }}-gpl.*)
+          ARCHIVE=$(ls bundle/*_${{ matrix.ffmpeg_target }}-gpl.*)
           case "$ARCHIVE" in
             *.tar.xz) tar xf "$ARCHIVE" -C ffmpeg-bin ;;
             *.zip)    unzip -q "$ARCHIVE" -d ffmpeg-bin ;;
