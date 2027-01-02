@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"testing"
 )
 
@@ -74,6 +76,18 @@ func TestDialWithFailoverAllFail(t *testing.T) {
 	_, _, err := dialWithFailover(context.Background(), []string{a, b})
 	if err == nil {
 		t.Fatal("expected error when all down")
+	}
+	if !strings.Contains(err.Error(), a) || !strings.Contains(err.Error(), b) {
+		t.Errorf("error %q should mention both failed addresses %q and %q", err.Error(), a, b)
+	}
+}
+
+func TestDialWithFailoverCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := dialWithFailover(ctx, []string{listenTCP(t)})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got error %v, want context.Canceled", err)
 	}
 }
 

@@ -43,9 +43,11 @@ type ClientConfig struct {
 	Log LogValue `json:"log"`
 	Address string `json:"address"`
 	AuthSecret string `json:"authSecret"`
-	// DialTimeout is per-attempt connect timeout. Go duration string with units:
-	// "500ms" or "0.5s" = half second, "2s" = 2 seconds (default), "1m" = 1 minute.
-	// Use small for fast failover across many little nodes.
+	/*
+	DialTimeout is per-attempt connect timeout. Go duration string with units:
+	"500ms" or "0.5s" = half second, "2s" = 2 seconds (default), "1m" = 1 minute.
+	Use small for fast failover across many little nodes.
+	*/
 	DialTimeout      string      `json:"dialTimeout"`
 	FallbackToLocal  bool        `json:"fallbackToLocal"`
 	FallbackRewrites [][2]string `json:"fallbackRewrites"`
@@ -67,7 +69,7 @@ func (c *ClientConfig) DialTimeoutDuration() time.Duration {
 		return DefaultDialTimeout
 	}
 	d, err := time.ParseDuration(c.DialTimeout)
-	if err != nil || d < 0 {
+	if err != nil || d <= 0 {
 		log.Printf("invalid dialTimeout %q, using %s", c.DialTimeout, DefaultDialTimeout)
 		return DefaultDialTimeout
 	}
